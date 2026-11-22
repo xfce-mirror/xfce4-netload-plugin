@@ -58,6 +58,17 @@ static gchar* DEFAULT_COLOR[] = { "#FF4F00", "#FFE500" };
 #define TOT 2
 #define SUM 2
 
+/* Elements of the panel widget, sortable in the options dialog */
+#define ELEMENT_TITLE 0
+#define ELEMENT_IN 1
+#define ELEMENT_BARS 2
+#define ELEMENT_OUT 3
+#define N_ELEMENTS 4
+
+#define DEFAULT_ORDER "title,in,bars,out"
+
+static const gchar *element_names[N_ELEMENTS] = { "title", "in", "bars", "out" };
+
 #define APP_NAME N_("Xfce4-Netload-Plugin")
 
 static char *errormessages[] = {
@@ -83,6 +94,7 @@ typedef struct
     gchar    *label_text;
     gchar    *network_device;
     gchar    *old_network_device;
+    gint     order[N_ELEMENTS];
 } t_monitor_options;
 
 
@@ -107,11 +119,15 @@ typedef struct
     /* for the network part */
     netdata    data;
 
+    /* Panel layout: sortable element buttons and their option pages */
+    GtkWidget *opt_element_box;
+    GtkWidget *opt_element_button[N_ELEMENTS];
+    GtkWidget *opt_element_stack;
+    GtkWidget *opt_show[N_ELEMENTS];
+
     /* Displayed text */
     GtkBox    *opt_vbox;
     GtkWidget *opt_entry;
-    GtkBox    *opt_hbox;
-    GtkWidget *opt_use_label;
     GtkWidget *opt_as_bits;
     GtkWidget *opt_short_units;
     GtkWidget *opt_cumulative;
@@ -127,16 +143,9 @@ typedef struct
     GtkWidget *max_entry[SUM];
     GtkBox    *max_hbox[SUM];
     
-    /* Bars and values */
-    GtkWidget *opt_present_data_hbox;
-    GtkWidget *opt_present_data_label;
-    GtkWidget *opt_present_data_combobox;
-    GtkWidget *opt_color_hbox[SUM];
-
     /* Color */
     GtkWidget *opt_button[SUM];
-    GtkWidget *opt_da[SUM];
-    GtkWidget *opt_colorize_values;
+    GtkWidget *opt_colorize[SUM];
 
     /* Digits */
     GtkBox    *opt_digit_spinner_hbox;
@@ -228,6 +237,82 @@ static gchar *resolve_device (const gchar *configured)
 /* ---- end auto-device patch ---- */
 
 /* ---------------------------------------------------------------------------------------------- */
+/* Fill order[] from a comma separated list of element names. Unknown and duplicate
+ * names are skipped, missing elements are appended in their default order. */
+static void parse_element_order(const gchar *str, gint *order)
+{
+    gboolean used[N_ELEMENTS] = { FALSE };
+    gchar **names;
+    gint i, j, n = 0;
+
+    names = g_strsplit(str != NULL ? str : "", ",", -1);
+    for (i = 0; names[i] != NULL && n < N_ELEMENTS; i++)
+    {
+        g_strstrip(names[i]);
+        for (j = 0; j < N_ELEMENTS; j++)
+        {
+            if (!used[j] && strcmp(names[i], element_names[j]) == 0)
+            {
+                used[j] = TRUE;
+                order[n++] = j;
+                break;
+            }
+        }
+    }
+    g_strfreev(names);
+
+    for (j = 0; j < N_ELEMENTS; j++)
+    {
+        if (!used[j])
+            order[n++] = j;
+    }
+}
+
+
+/* ---------------------------------------------------------------------------------------------- */
+/* Comma separated list of element names, g_free() the result. */
+static gchar *format_element_order(const gint *order)
+{
+    const gchar *names[N_ELEMENTS + 1];
+    gint i;
+
+    for (i = 0; i < N_ELEMENTS; i++)
+        names[i] = element_names[order[i]];
+    names[N_ELEMENTS] = NULL;
+
+    return g_strjoinv(",", (gchar **) names);
+}
+
+
+/* ---------------------------------------------------------------------------------------------- */
+static GtkWidget *get_element_widget(t_global_monitor *global, gint element)
+{
+    switch (element)
+    {
+        case ELEMENT_TITLE:
+            return global->monitor->label;
+        case ELEMENT_IN:
+            return global->box_rcv;
+        case ELEMENT_BARS:
+            return global->ebox_bars;
+        case ELEMENT_OUT:
+            return global->box_sent;
+    }
+    return NULL;
+}
+
+
+/* ---------------------------------------------------------------------------------------------- */
+static void apply_element_order(t_global_monitor *global)
+{
+    gint i;
+
+    for (i = 0; i < N_ELEMENTS; i++)
+        gtk_box_reorder_child(GTK_BOX(global->box),
+                              get_element_widget(global, global->monitor->options.order[i]), i);
+}
+
+/* ---------------------------------------------------------------------------------------------- */
 static gboolean update_monitors(gpointer user_data)
 {
    t_global_monitor *global = user_data;
@@ -260,9 +345,11 @@ static gboolean update_monitors(gpointer user_data)
         g_free (dev);
     }
 
-    /* auto-device patch: when the label is shown, display the live device
-     * name so the user can see which interface is being followed */
+    /* auto-device patch: when the label is shown without a text of its own,
+     * display the live device name so the user can see which interface is
+     * being followed */
     if (global->monitor->options.use_label
+        && global->monitor->options.label_text[0] == '\0'
         && is_auto_device (global->monitor->options.network_device))
     {
         gtk_label_set_text (GTK_LABEL (global->monitor->label),
@@ -602,7 +689,8 @@ static t_global_monitor * monitor_new(XfcePanelPlugin *plugin)
     global->monitor->options.auto_max = TRUE;
     global->monitor->options.update_interval = UPDATE_TIMEOUT;
     global->monitor->options.show_cumulative = FALSE;
-    
+    parse_element_order(DEFAULT_ORDER, global->monitor->options.order);
+
     for (i = 0; i < SUM; i++)
     {
         gdk_rgba_parse(&global->monitor->options.color[i], DEFAULT_COLOR[i]);
@@ -724,6 +812,8 @@ static void setup_monitor(t_global_monitor *global, gboolean supress_warnings)
     gint i;
 
     g_clear_handle_id(&global->timeout_id, g_source_remove);
+
+    apply_element_order(global);
 
     /* Reserve all four cells before values are shown, including on startup. */
     xnlp_monitor_label_set_short_units(XNLP_MONITOR_LABEL(global->monitor->rcv_label),
@@ -859,8 +949,13 @@ static void monitor_read_config(XfcePanelPlugin *plugin, t_global_monitor *globa
     global->monitor->options.show_values = xfce_rc_read_bool_entry (rc, "Show_Values", FALSE);
     global->monitor->options.show_bars = xfce_rc_read_bool_entry (rc, "Show_Bars", TRUE);
     global->monitor->options.colorize_values = xfce_rc_read_bool_entry (rc, "Colorize_Values", FALSE);
-    if (!global->monitor->options.show_bars && !global->monitor->options.show_values)
+    /* safety net for broken or hand-edited configs: never show an empty plugin */
+    if (!global->monitor->options.use_label && !global->monitor->options.show_bars
+        && !global->monitor->options.show_values)
         global->monitor->options.show_bars = TRUE;
+
+    parse_element_order(xfce_rc_read_entry (rc, "Order", DEFAULT_ORDER),
+                     global->monitor->options.order);
 
     if ((value = xfce_rc_read_entry (rc, "Color_In", NULL)) != NULL)
     {
@@ -870,7 +965,8 @@ static void monitor_read_config(XfcePanelPlugin *plugin, t_global_monitor *globa
     {
         gdk_rgba_parse(&global->monitor->options.color[OUT], value);
     }
-    if ((value = xfce_rc_read_entry (rc, "Text", NULL)) && *value)
+    /* an empty text is valid: in auto mode it shows the device name */
+    if ((value = xfce_rc_read_entry (rc, "Text", NULL)) != NULL)
     {
         g_free(global->monitor->options.label_text);
         global->monitor->options.label_text = g_strdup(value);
@@ -963,6 +1059,10 @@ static void monitor_write_config(XfcePanelPlugin *plugin, t_global_monitor *glob
 
     xfce_rc_write_int_entry (rc, "Digits", global->monitor->options.digits);
 
+    gchar *order = format_element_order(global->monitor->options.order);
+    xfce_rc_write_entry (rc, "Order", order);
+    g_free (order);
+
     xfce_rc_close (rc);
 }
 
@@ -1007,6 +1107,65 @@ static void monitor_apply_options(t_global_monitor *global)
 
 
 /* ---------------------------------------------------------------------------------------------- */
+static gboolean is_element_shown(t_global_monitor *global, gint element)
+{
+    switch (element)
+    {
+        case ELEMENT_TITLE:
+            return global->monitor->options.use_label;
+        case ELEMENT_IN:
+        case ELEMENT_OUT:
+            return global->monitor->options.show_values;
+        case ELEMENT_BARS:
+            return global->monitor->options.show_bars;
+    }
+    return FALSE;
+}
+
+
+/* ---------------------------------------------------------------------------------------------- */
+/* Refresh the dialog widgets that depend on which elements are shown */
+static void update_element_widgets(t_global_monitor *global)
+{
+    gint i, n_shown;
+    gboolean shown, last;
+    GtkStyleContext *context;
+
+    n_shown = (global->monitor->options.use_label ? 1 : 0)
+            + (global->monitor->options.show_values ? 1 : 0)
+            + (global->monitor->options.show_bars ? 1 : 0);
+
+    for (i = 0; i < N_ELEMENTS; i++)
+    {
+        shown = is_element_shown(global, i);
+
+        /* the last shown element can't be hidden, the plugin would vanish from the panel */
+        last = shown && n_shown == 1;
+        gtk_widget_set_sensitive(global->monitor->opt_show[i], !last);
+        gtk_widget_set_tooltip_text(global->monitor->opt_show[i],
+                                    last ? _("At least one element must stay visible.") : NULL);
+
+        /* dim the buttons of hidden elements */
+        context = gtk_widget_get_style_context(
+                    gtk_bin_get_child(GTK_BIN(global->monitor->opt_element_button[i])));
+        if (shown)
+            gtk_style_context_remove_class(context, GTK_STYLE_CLASS_DIM_LABEL);
+        else
+            gtk_style_context_add_class(context, GTK_STYLE_CLASS_DIM_LABEL);
+        gtk_widget_set_tooltip_text(global->monitor->opt_element_button[i],
+                                    shown ? NULL : _("Hidden in panel"));
+    }
+
+    gtk_widget_set_sensitive(global->monitor->opt_entry, global->monitor->options.use_label);
+    for (i = 0; i < SUM; i++)
+        gtk_widget_set_sensitive(global->monitor->opt_colorize[i],
+                                 global->monitor->options.show_values);
+    gtk_widget_set_sensitive(GTK_WIDGET(global->monitor->opt_digit_spinner_hbox),
+                             global->monitor->options.show_values);
+}
+
+
+/* ---------------------------------------------------------------------------------------------- */
 static void label_changed(GtkWidget *button, t_global_monitor *global)
 {
     g_free(global->monitor->options.label_text);
@@ -1035,16 +1194,35 @@ static void max_label_changed(GtkWidget *button, t_global_monitor *global)
 
 
 /* ---------------------------------------------------------------------------------------------- */
-static void label_toggled(GtkWidget *check_button, t_global_monitor *global)
+static void show_element_toggled(GtkWidget *check_button, t_global_monitor *global)
 {
-    global->monitor->options.use_label = !global->monitor->options.use_label;
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(global->monitor->opt_use_label),
-                                 global->monitor->options.use_label);
-    gtk_widget_set_sensitive(GTK_WIDGET(global->monitor->opt_entry),
-                             global->monitor->options.use_label);
+    gint element = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(check_button), "element"));
+    gboolean active = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(check_button));
 
+    if (active == is_element_shown(global, element))
+        return;
+
+    switch (element)
+    {
+        case ELEMENT_TITLE:
+            global->monitor->options.use_label = active;
+            break;
+        case ELEMENT_IN:
+        case ELEMENT_OUT:
+            /* incoming and outgoing values share one option for now */
+            global->monitor->options.show_values = active;
+            gtk_toggle_button_set_active(
+                GTK_TOGGLE_BUTTON(global->monitor->opt_show[element == ELEMENT_IN ? ELEMENT_OUT : ELEMENT_IN]),
+                active);
+            break;
+        case ELEMENT_BARS:
+            global->monitor->options.show_bars = active;
+            break;
+    }
+
+    update_element_widgets(global);
     setup_monitor(global, FALSE);
-    DBG("label_toggled");
+    DBG("show_element_toggled");
 }
 
 /* ---------------------------------------------------------------------------------------------- */
@@ -1078,24 +1256,6 @@ static void short_units_toggled(GtkWidget *check_button, t_global_monitor *globa
 }
 
 /* ---------------------------------------------------------------------------------------------- */
-static void present_data_combobox_changed(GtkWidget *combobox, t_global_monitor *global)
-{
-    gint option = gtk_combo_box_get_active(GTK_COMBO_BOX(combobox));
-    g_assert(option >= 0 && option <= 2);
-    
-    global->monitor->options.show_bars = (option == 0 || option == 2);
-    global->monitor->options.show_values = (option == 1 || option == 2);
-    
-    gtk_widget_set_sensitive(GTK_WIDGET(global->monitor->opt_colorize_values),
-                             global->monitor->options.show_values);
-    gtk_widget_set_sensitive(GTK_WIDGET(global->monitor->opt_digit_spinner_hbox),
-                             global->monitor->options.show_values);
-
-    setup_monitor(global, FALSE);
-    DBG("present_data_combobox_changed");
-}
-
-/* ---------------------------------------------------------------------------------------------- */
 static void max_label_toggled(GtkWidget *check_button, t_global_monitor *global)
 {
     gint i;
@@ -1122,9 +1282,17 @@ static void max_label_toggled(GtkWidget *check_button, t_global_monitor *global)
 /* ---------------------------------------------------------------------------------------------- */
 static void colorize_values_toggled(GtkWidget *check_button, t_global_monitor *global)
 {
-    global->monitor->options.colorize_values = !global->monitor->options.colorize_values;
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(global->monitor->opt_colorize_values),
-                                 global->monitor->options.colorize_values);
+    gboolean active = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(check_button));
+    gint i;
+
+    if (active == global->monitor->options.colorize_values)
+        return;
+
+    /* incoming and outgoing values share one option for now */
+    global->monitor->options.colorize_values = active;
+    for (i = 0; i < SUM; i++)
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(global->monitor->opt_colorize[i]), active);
+
     setup_monitor(global, FALSE);
     DBG("colorize_values_toggled");
 }
@@ -1259,25 +1427,211 @@ static gint monitor_populate_interface_list(t_global_monitor *global)
     return count + 1;  /* +1 for the auto entry */
 }
 
+/* ---------------------------------------------------------------------------------------------- */
+/* Panel layout: one button per element. The buttons work as tabs for the option
+ * pages below them and can be sorted by drag and drop. */
+static const GtkTargetEntry element_targets[] = {
+    { "XNLP_PANEL_ELEMENT", GTK_TARGET_SAME_APP, 0 }
+};
+
+
+/* ---------------------------------------------------------------------------------------------- */
+/* Move the button of an element to pos and apply the new order to the panel */
+static void move_element(t_global_monitor *global, gint element, gint pos)
+{
+    GList *children, *li;
+    gint i = 0;
+
+    gtk_box_reorder_child(GTK_BOX(global->monitor->opt_element_box),
+                          global->monitor->opt_element_button[element], pos);
+
+    children = gtk_container_get_children(GTK_CONTAINER(global->monitor->opt_element_box));
+    for (li = children; li != NULL && i < N_ELEMENTS; li = li->next)
+        global->monitor->options.order[i++] =
+            GPOINTER_TO_INT(g_object_get_data(G_OBJECT(li->data), "element"));
+    g_list_free(children);
+
+    apply_element_order(global);
+    DBG("move_element");
+}
+
+
+/* ---------------------------------------------------------------------------------------------- */
+static void element_button_toggled(GtkWidget *button, t_global_monitor *global)
+{
+    gint element = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(button), "element"));
+
+    if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(button)))
+        gtk_stack_set_visible_child_name(GTK_STACK(global->monitor->opt_element_stack),
+                                         element_names[element]);
+}
+
+
+/* ---------------------------------------------------------------------------------------------- */
+static void element_drag_begin(GtkWidget *button, GdkDragContext *context, t_global_monitor *global)
+{
+    GtkAllocation alloc;
+    cairo_surface_t *surface;
+    cairo_t *cr;
+
+    /* use a picture of the button as drag icon */
+    gtk_widget_get_allocation(button, &alloc);
+    surface = gdk_window_create_similar_surface(gtk_widget_get_window(button),
+                                                CAIRO_CONTENT_COLOR_ALPHA,
+                                                alloc.width, alloc.height);
+    cr = cairo_create(surface);
+    gtk_widget_draw(button, cr);
+    cairo_destroy(cr);
+
+    cairo_surface_set_device_offset(surface, -alloc.width / 2, -alloc.height / 2);
+    gtk_drag_set_icon_surface(context, surface);
+    cairo_surface_destroy(surface);
+}
+
+
+/* ---------------------------------------------------------------------------------------------- */
+static void element_drag_data_get(GtkWidget *button, GdkDragContext *context,
+                                  GtkSelectionData *data, guint info, guint time,
+                                  t_global_monitor *global)
+{
+    gint element = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(button), "element"));
+
+    gtk_selection_data_set(data, gtk_selection_data_get_target(data), 8,
+                           (const guchar *) element_names[element], strlen(element_names[element]));
+}
+
+
+/* ---------------------------------------------------------------------------------------------- */
+static void element_drag_data_received(GtkWidget *box, GdkDragContext *context,
+                                       gint x, gint y, GtkSelectionData *data,
+                                       guint info, guint time, t_global_monitor *global)
+{
+    const gchar *name = (const gchar *) gtk_selection_data_get_data(data);
+    gint length = gtk_selection_data_get_length(data);
+    GtkAllocation box_alloc, alloc;
+    gint i, element = -1, pos = 0;
+
+    if (name == NULL || length <= 0)
+        return;
+
+    for (i = 0; i < N_ELEMENTS; i++)
+    {
+        if (strlen(element_names[i]) == (gsize) length && strncmp(name, element_names[i], length) == 0)
+            element = i;
+    }
+    if (element < 0)
+        return;
+
+    /* the new position is the number of other buttons left of the drop point */
+    gtk_widget_get_allocation(box, &box_alloc);
+    for (i = 0; i < N_ELEMENTS; i++)
+    {
+        if (i == element)
+            continue;
+        gtk_widget_get_allocation(global->monitor->opt_element_button[i], &alloc);
+        if (x > alloc.x - box_alloc.x + alloc.width / 2)
+            pos++;
+    }
+
+    move_element(global, element, pos);
+}
+
+
+/* ---------------------------------------------------------------------------------------------- */
+/* Square tab button showing a symbol with the element name below it,
+ * or only the name when symbol is NULL */
+static GtkWidget *create_element_button(t_global_monitor *global, gint element,
+                                        GtkWidget *group_member,
+                                        const gchar *symbol, const gchar *name)
+{
+    GtkWidget *button, *box, *label;
+    gchar *markup;
+
+    button = gtk_radio_button_new_from_widget(group_member != NULL
+                                              ? GTK_RADIO_BUTTON(group_member) : NULL);
+    gtk_toggle_button_set_mode(GTK_TOGGLE_BUTTON(button), FALSE);
+    gtk_widget_set_size_request(button, 48, 48);
+    g_object_set_data(G_OBJECT(button), "element", GINT_TO_POINTER(element));
+    global->monitor->opt_element_button[element] = button;
+
+    box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
+    gtk_widget_set_valign(box, GTK_ALIGN_CENTER);
+    gtk_container_add(GTK_CONTAINER(button), box);
+
+    if (symbol != NULL)
+    {
+        label = gtk_label_new(symbol);
+        gtk_box_pack_start(GTK_BOX(box), label, FALSE, FALSE, 0);
+
+        label = gtk_label_new(NULL);
+        markup = g_markup_printf_escaped("<small>%s</small>", name);
+        gtk_label_set_markup(GTK_LABEL(label), markup);
+        g_free(markup);
+    }
+    else
+        label = gtk_label_new(name);
+    gtk_box_pack_start(GTK_BOX(box), label, FALSE, FALSE, 0);
+
+    gtk_drag_source_set(button, GDK_BUTTON1_MASK, element_targets, G_N_ELEMENTS(element_targets),
+                        GDK_ACTION_MOVE);
+    g_signal_connect(button, "drag-begin", G_CALLBACK(element_drag_begin), global);
+    g_signal_connect(button, "drag-data-get", G_CALLBACK(element_drag_data_get), global);
+    g_signal_connect(button, "toggled", G_CALLBACK(element_button_toggled), global);
+
+    return button;
+}
+
+
+/* ---------------------------------------------------------------------------------------------- */
+/* Option page of an element, starting with its "Show" check button */
+static GtkBox *create_element_page(t_global_monitor *global, gint element, const gchar *show_text)
+{
+    GtkBox *page;
+
+    page = GTK_BOX(gtk_box_new(GTK_ORIENTATION_VERTICAL, 6));
+
+    global->monitor->opt_show[element] = gtk_check_button_new_with_mnemonic(show_text);
+    g_object_set_data(G_OBJECT(global->monitor->opt_show[element]), "element", GINT_TO_POINTER(element));
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(global->monitor->opt_show[element]),
+                                 is_element_shown(global, element));
+    gtk_box_pack_start(page, global->monitor->opt_show[element], FALSE, FALSE, 0);
+
+    gtk_stack_add_named(GTK_STACK(global->monitor->opt_element_stack), GTK_WIDGET(page),
+                        element_names[element]);
+
+    return page;
+}
+
+
+/* ---------------------------------------------------------------------------------------------- */
 static void monitor_create_options(XfcePanelPlugin *plugin, t_global_monitor *global)
 {
     GtkWidget        *dlg;
-    GtkBox           *vbox, *global_vbox, *net_hbox;
+    GtkBox           *global_vbox, *net_hbox, *layout_vbox, *page;
+    GtkWidget        *frame, *frame_bin, *hint_label;
     GtkWidget        *device_label, *unit_label[SUM], *max_label[SUM];
-    GtkWidget        *sep1, *sep2;
+    GtkWidget        *text_label, *color_label;
+    GtkBox           *text_hbox, *color_hbox;
     GtkBox           *bits_hbox;
     GtkBox           *update_hbox;
     GtkBox           *cumulative_hbox;
     GtkWidget        *update_label, *update_unit_label;
     GtkWidget        *digit_label;
-    GtkWidget        *color_label[SUM];
-    gint             present_data_active;
-    GtkSizeGroup     *sg;
-    gint             i, n_interfaces;
+    GtkWidget        *group_member = NULL;
+    GtkSizeGroup     *sg, *sg_parts;
+    gint             i, n_interfaces, element;
     gchar            buffer[BUFSIZ];
-    gchar            *color_text[] = {
-                        N_("Bar color (i_ncoming):"),
-                        N_("Bar color (_outgoing):")
+    const gchar      *element_symbols[N_ELEMENTS] = {
+                        NULL,                       /* title: name only */
+                        "\342\206\223",             /* U+2193 downwards arrow */
+                        "\342\226\256\342\226\256", /* U+25AE black vertical rectangle */
+                        "\342\206\221"              /* U+2191 upwards arrow */
+                     };
+    const gchar      *element_titles[N_ELEMENTS] = {
+                        N_("Title"),
+                        N_("Incoming"),
+                        N_("Bars"),
+                        N_("Outgoing")
                      };
     gchar            *maximum_text_label[] = {
                         N_("Maximum (inco_ming):"),
@@ -1302,47 +1656,17 @@ static void monitor_create_options(XfcePanelPlugin *plugin, t_global_monitor *gl
 
     global_vbox = GTK_BOX (gtk_box_new(GTK_ORIENTATION_VERTICAL, 6));
     gtk_container_set_border_width (GTK_CONTAINER (global_vbox), 12);
-    gtk_widget_show(GTK_WIDGET (global_vbox));
     gtk_box_pack_start(GTK_BOX (gtk_dialog_get_content_area(GTK_DIALOG(dlg))), GTK_WIDGET (global_vbox), TRUE, TRUE, 0);
 
     sg = gtk_size_group_new(GTK_SIZE_GROUP_HORIZONTAL);
+    sg_parts = gtk_size_group_new(GTK_SIZE_GROUP_HORIZONTAL);
 
-    vbox = GTK_BOX(gtk_box_new(GTK_ORIENTATION_VERTICAL, 6));
-    gtk_widget_show(GTK_WIDGET(vbox));
+    /* General */
+    frame = xfce_gtk_frame_box_new(_("General"), &frame_bin);
+    gtk_box_pack_start(global_vbox, frame, FALSE, FALSE, 0);
 
     global->monitor->opt_vbox = GTK_BOX(gtk_box_new(GTK_ORIENTATION_VERTICAL, 6));
-    gtk_widget_show(GTK_WIDGET(global->monitor->opt_vbox));
-
-    /* Displayed text */
-    global->monitor->opt_hbox = GTK_BOX(gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12));
-    gtk_widget_show(GTK_WIDGET(global->monitor->opt_hbox));
-    
-    global->monitor->opt_use_label =
-        gtk_check_button_new_with_mnemonic(_("_Text to display:"));
-    gtk_widget_show(global->monitor->opt_use_label);
-    gtk_box_pack_start(GTK_BOX(global->monitor->opt_hbox),
-                       GTK_WIDGET(global->monitor->opt_use_label),
-                       FALSE, FALSE, 0);
-    gtk_size_group_add_widget(sg, global->monitor->opt_use_label);
-
-    global->monitor->opt_entry = gtk_entry_new();
-    gtk_entry_set_max_length(GTK_ENTRY(global->monitor->opt_entry),
-                             MAX_LENGTH);
-    gtk_entry_set_text(GTK_ENTRY(global->monitor->opt_entry),
-                       global->monitor->options.label_text);
-    gtk_widget_show(global->monitor->opt_entry);
-    gtk_box_pack_start(GTK_BOX(global->monitor->opt_hbox),
-                       GTK_WIDGET(global->monitor->opt_entry),
-                   FALSE, FALSE, 0);
-
-    gtk_box_pack_start(GTK_BOX(global->monitor->opt_vbox),
-                       GTK_WIDGET(global->monitor->opt_hbox),
-                       FALSE, FALSE, 0);
-
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(global->monitor->opt_use_label),
-                                 global->monitor->options.use_label);
-    gtk_widget_set_sensitive(GTK_WIDGET(global->monitor->opt_entry),
-                             global->monitor->options.use_label);
+    gtk_container_add(GTK_CONTAINER(frame_bin), GTK_WIDGET(global->monitor->opt_vbox));
 
     /* Network device */
     net_hbox = GTK_BOX(gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12));
@@ -1352,7 +1676,6 @@ static void monitor_create_options(XfcePanelPlugin *plugin, t_global_monitor *gl
     device_label = gtk_label_new_with_mnemonic(_("Network _device:"));
     gtk_label_set_xalign (GTK_LABEL (device_label), 0.0f);
     gtk_widget_set_valign(device_label,GTK_ALIGN_CENTER);
-    gtk_widget_show(GTK_WIDGET(device_label));
     gtk_box_pack_start(GTK_BOX(net_hbox), GTK_WIDGET(device_label),
                        FALSE, FALSE, 0);
 
@@ -1367,19 +1690,16 @@ static void monitor_create_options(XfcePanelPlugin *plugin, t_global_monitor *gl
                                        global->monitor->options.network_device);
         gtk_combo_box_set_active(GTK_COMBO_BOX(global->monitor->net_combo), n_interfaces);
     }
-    gtk_widget_show(global->monitor->net_combo);
     gtk_box_pack_start(GTK_BOX(net_hbox), GTK_WIDGET(global->monitor->net_combo),
                        FALSE, FALSE, 0);
 
     gtk_size_group_add_widget(sg, device_label);
 
-    gtk_widget_show_all(GTK_WIDGET(net_hbox));
-    
     /* Update timevalue */
     update_hbox = GTK_BOX(gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12));
     gtk_box_pack_start(GTK_BOX(global->monitor->opt_vbox),
                         GTK_WIDGET(update_hbox), FALSE, FALSE, 0);
-    
+
     update_label = gtk_label_new_with_mnemonic(_("Update _interval:"));
     gtk_label_set_xalign (GTK_LABEL (update_label), 0.0f);
     gtk_widget_set_valign(update_label, GTK_ALIGN_CENTER);
@@ -1389,197 +1709,17 @@ static void monitor_create_options(XfcePanelPlugin *plugin, t_global_monitor *gl
     gtk_label_set_mnemonic_widget(GTK_LABEL(update_label),
                                   global->monitor->update_spinner);
     gtk_spin_button_set_digits( GTK_SPIN_BUTTON(global->monitor->update_spinner), 2 );
-    gtk_spin_button_set_value( GTK_SPIN_BUTTON(global->monitor->update_spinner), 
+    gtk_spin_button_set_value( GTK_SPIN_BUTTON(global->monitor->update_spinner),
             global->monitor->options.update_interval / 1000.0 );
-    gtk_box_pack_start(GTK_BOX(update_hbox), GTK_WIDGET(global->monitor->update_spinner), 
+    gtk_box_pack_start(GTK_BOX(update_hbox), GTK_WIDGET(global->monitor->update_spinner),
         FALSE, FALSE, 0);
-        
+
     update_unit_label = gtk_label_new(_("s"));
     gtk_label_set_xalign (GTK_LABEL (update_unit_label), 0.0f);
-    gtk_box_pack_start(GTK_BOX(update_hbox), GTK_WIDGET(update_unit_label), 
+    gtk_box_pack_start(GTK_BOX(update_hbox), GTK_WIDGET(update_unit_label),
         FALSE, FALSE, 0);
-    
-    gtk_widget_show_all(GTK_WIDGET(update_hbox));
+
     gtk_size_group_add_widget(sg, update_label);
-    
-    /* Show cumulative values */
-    cumulative_hbox = GTK_BOX(gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12));
-    gtk_widget_show(GTK_WIDGET(cumulative_hbox));
-    gtk_box_pack_start(GTK_BOX(global->monitor->opt_vbox),
-                       GTK_WIDGET(cumulative_hbox), FALSE, FALSE, 0);
-
-    global->monitor->opt_cumulative =
-        gtk_check_button_new_with_mnemonic(_("Show _cumulative values"));
-    gtk_widget_show(global->monitor->opt_cumulative);
-    gtk_box_pack_start(GTK_BOX(cumulative_hbox), GTK_WIDGET(global->monitor->opt_cumulative),
-                       FALSE, FALSE, 0);
-
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(global->monitor->opt_cumulative),
-                                 global->monitor->options.show_cumulative);
-
-    /* Show values as bits */
-    bits_hbox = GTK_BOX(gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12));
-    gtk_widget_show(GTK_WIDGET(bits_hbox));
-    gtk_box_pack_start(GTK_BOX(global->monitor->opt_vbox),
-                       GTK_WIDGET(bits_hbox), FALSE, FALSE, 0);
-    
-    global->monitor->opt_as_bits =
-        gtk_check_button_new_with_mnemonic(_("Show values as _bits"));
-    gtk_widget_show(global->monitor->opt_as_bits);
-    gtk_box_pack_start(GTK_BOX(bits_hbox), GTK_WIDGET(global->monitor->opt_as_bits),
-                       FALSE, FALSE, 0);
-
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(global->monitor->opt_as_bits),
-                                 global->monitor->options.values_as_bits);
-
-    global->monitor->opt_short_units = gtk_check_button_new_with_label(_("Use short units"));
-    gtk_box_pack_start(GTK_BOX(global->monitor->opt_vbox),
-                       global->monitor->opt_short_units, FALSE, FALSE, 0);
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(global->monitor->opt_short_units),
-                                 global->monitor->options.use_short_units);
-    gtk_widget_set_tooltip_text(global->monitor->opt_short_units,
-        _("Use fixed-width compact panel values, such as 2.1K, 22K and 222K. "
-          "Tooltips retain full units and the configured precision."));
-    gtk_widget_show(global->monitor->opt_short_units);
-
-    sep1 = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
-    gtk_box_pack_start(GTK_BOX(global->monitor->opt_vbox), GTK_WIDGET(sep1), FALSE, FALSE, 6);
-    gtk_widget_show(sep1);
-    
-    global->monitor->max_use_label = 
-                gtk_check_button_new_with_mnemonic(_("_Automatic maximum"));
-    gtk_widget_show(global->monitor->max_use_label);
-    gtk_box_pack_start(GTK_BOX(global->monitor->opt_vbox),
-                GTK_WIDGET(global->monitor->max_use_label), FALSE, FALSE, 0);
-    
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(global->monitor->max_use_label),
-                                 global->monitor->options.auto_max);
-    
-    /* Input maximum */
-    for( i = 0; i < SUM; i++)
-    {
-	global->monitor->max_hbox[i] = GTK_BOX(gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12));
-        gtk_box_pack_start(GTK_BOX(global->monitor->opt_vbox), 
-                    GTK_WIDGET(global->monitor->max_hbox[i]), FALSE, FALSE, 0);
-        
-        max_label[i] = gtk_label_new_with_mnemonic(_(maximum_text_label[i]));
-        gtk_label_set_xalign (GTK_LABEL (max_label[i]), 0.0f);
-        gtk_widget_set_valign(max_label[i], GTK_ALIGN_CENTER);
-        gtk_widget_show(GTK_WIDGET(max_label[i]));
-        gtk_box_pack_start(GTK_BOX(global->monitor->max_hbox[i]), GTK_WIDGET(max_label[i]), FALSE, FALSE, 0);
-        
-        global->monitor->max_entry[i] = gtk_entry_new();
-        gtk_label_set_mnemonic_widget(GTK_LABEL(max_label[i]),
-                                      global->monitor->max_entry[i]);
-        gtk_entry_set_max_length(GTK_ENTRY(global->monitor->max_entry[i]), MAX_LENGTH);
-        
-        g_snprintf( buffer, BUFSIZ, "%.2f", global->monitor->options.max[i] / 1024.0 );
-        gtk_entry_set_text(GTK_ENTRY(global->monitor->max_entry[i]), buffer);
-        
-        gtk_entry_set_width_chars(GTK_ENTRY(global->monitor->max_entry[i]), 7);
-        gtk_widget_show(global->monitor->max_entry[i]);
-        
-        gtk_box_pack_start(GTK_BOX(global->monitor->max_hbox[i]), GTK_WIDGET(global->monitor->max_entry[i]),
-                       FALSE, FALSE, 0);
-        
-        unit_label[i] = gtk_label_new(_("KiB/s"));
-        gtk_label_set_xalign (GTK_LABEL (unit_label[i]), 0.0f);
-        gtk_box_pack_start(GTK_BOX(global->monitor->max_hbox[i]), GTK_WIDGET(unit_label[i]), FALSE, FALSE, 0);
-        
-        gtk_size_group_add_widget(sg, max_label[i]);
-        
-        gtk_widget_show_all(GTK_WIDGET(global->monitor->max_hbox[i]));
-        
-        gtk_widget_set_sensitive(GTK_WIDGET(global->monitor->max_hbox[i]),
-                                 !(global->monitor->options.auto_max) );
-                                 
-        g_signal_connect(GTK_WIDGET(global->monitor->max_entry[i]), "activate",
-            G_CALLBACK(max_label_changed), global);
-
-    } 
-    
-    sep2 = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
-    gtk_box_pack_start(GTK_BOX(global->monitor->opt_vbox), GTK_WIDGET(sep2), FALSE, FALSE, 6);
-    gtk_widget_show(sep2);
-    
-    /* Show bars and values */
-    global->monitor->opt_present_data_hbox = GTK_WIDGET(gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12));
-    gtk_widget_show(global->monitor->opt_present_data_hbox);
-    gtk_box_pack_start(GTK_BOX(global->monitor->opt_vbox),
-                       GTK_WIDGET(global->monitor->opt_present_data_hbox), FALSE, FALSE, 0);
-
-    global->monitor->opt_present_data_label = gtk_label_new_with_mnemonic(_("_Present data as:"));
-    gtk_label_set_xalign (GTK_LABEL (global->monitor->opt_present_data_label), 0.0f);
-    gtk_widget_set_valign(global->monitor->opt_present_data_label, GTK_ALIGN_CENTER);
-    gtk_widget_show(global->monitor->opt_present_data_label);
-    gtk_box_pack_start(GTK_BOX(global->monitor->opt_present_data_hbox),
-                       global->monitor->opt_present_data_label, FALSE, FALSE, 0);
-
-    global->monitor->opt_present_data_combobox = gtk_combo_box_text_new();
-    gtk_label_set_mnemonic_widget(GTK_LABEL(global->monitor->opt_present_data_label),
-                                  global->monitor->opt_present_data_combobox);
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(global->monitor->opt_present_data_combobox), _("Bars"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(global->monitor->opt_present_data_combobox), _("Values"));
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(global->monitor->opt_present_data_combobox), _("Bars and values"));
-
-    if(global->monitor->options.show_values)
-        if(global->monitor->options.show_bars)
-            present_data_active = 2;
-        else
-            present_data_active = 1;
-    else
-        present_data_active = 0;
-    gtk_combo_box_set_active(GTK_COMBO_BOX(global->monitor->opt_present_data_combobox), present_data_active);
-
-    gtk_widget_show(global->monitor->opt_present_data_combobox);
-    gtk_box_pack_start(GTK_BOX(global->monitor->opt_present_data_hbox),
-                       global->monitor->opt_present_data_combobox, FALSE, FALSE, 0);
-    gtk_size_group_add_widget(sg, global->monitor->opt_present_data_label);
-
-    /* Color 1 */
-    for (i = 0; i < SUM; i++)
-    {
-	global->monitor->opt_color_hbox[i] = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
-        gtk_widget_show(GTK_WIDGET(global->monitor->opt_color_hbox[i]));
-        gtk_box_pack_start(GTK_BOX(global->monitor->opt_vbox),
-                GTK_WIDGET(global->monitor->opt_color_hbox[i]), FALSE, FALSE, 0);
-
-        color_label[i] = gtk_label_new_with_mnemonic(_(color_text[i]));
-        gtk_label_set_xalign (GTK_LABEL (color_label[i]), 0.0f);
-        gtk_widget_set_valign(color_label[i], GTK_ALIGN_CENTER);
-        gtk_widget_show(GTK_WIDGET(color_label[i]));
-        gtk_box_pack_start(GTK_BOX(global->monitor->opt_color_hbox[i]), GTK_WIDGET(color_label[i]),
-                FALSE, FALSE, 0);
-
-        global->monitor->opt_button[i] = gtk_color_button_new_with_rgba(&global->monitor->options.color[i]);
-        gtk_label_set_mnemonic_widget(GTK_LABEL(color_label[i]),
-                                      global->monitor->opt_button[i]);
-        gtk_widget_show(GTK_WIDGET(global->monitor->opt_button[i]));
-        gtk_box_pack_start(GTK_BOX(global->monitor->opt_color_hbox[i]),
-                GTK_WIDGET(global->monitor->opt_button[i]),
-                FALSE, FALSE, 0);
-
-        gtk_size_group_add_widget(sg, color_label[i]);
-    }
-
-    global->monitor->opt_colorize_values =
-        gtk_check_button_new_with_mnemonic(_("_Colorize values"));
-    gtk_widget_show(global->monitor->opt_colorize_values);
-    gtk_box_pack_start(GTK_BOX(global->monitor->opt_vbox),
-                       GTK_WIDGET(global->monitor->opt_colorize_values), FALSE, FALSE, 0);
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(global->monitor->opt_colorize_values),
-                                 global->monitor->options.colorize_values);
-    gtk_widget_set_sensitive(GTK_WIDGET(global->monitor->opt_colorize_values),
-                             global->monitor->options.show_values);
-
-    gtk_box_pack_start(GTK_BOX(vbox),
-                GTK_WIDGET(global->monitor->opt_vbox),
-                FALSE, FALSE, 0);
-    
-    gtk_widget_set_halign(GTK_WIDGET(vbox), GTK_ALIGN_START);
-    gtk_widget_set_valign(GTK_WIDGET(vbox), GTK_ALIGN_START);
-
-    gtk_box_pack_start( GTK_BOX(global_vbox), GTK_WIDGET(vbox), FALSE, FALSE, 0);
 
     /* Number of digits */
     global->monitor->opt_digit_spinner_hbox = GTK_BOX(gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12));
@@ -1597,28 +1737,203 @@ static void monitor_create_options(XfcePanelPlugin *plugin, t_global_monitor *gl
     gtk_spin_button_set_digits(GTK_SPIN_BUTTON(global->monitor->opt_digit_spinner), 0);
     gtk_spin_button_set_value(GTK_SPIN_BUTTON(global->monitor->opt_digit_spinner),
                             global->monitor->options.digits );
-    gtk_widget_set_sensitive(GTK_WIDGET(global->monitor->opt_digit_spinner_hbox),
-                            global->monitor->options.show_values);
     gtk_box_pack_start(GTK_BOX(global->monitor->opt_digit_spinner_hbox), GTK_WIDGET(global->monitor->opt_digit_spinner),
         FALSE, FALSE, 0);
 
-    gtk_widget_show_all(GTK_WIDGET(global->monitor->opt_digit_spinner_hbox));
     gtk_size_group_add_widget(sg, digit_label);
-    
+
+    /* Show cumulative values */
+    cumulative_hbox = GTK_BOX(gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12));
+    gtk_box_pack_start(GTK_BOX(global->monitor->opt_vbox),
+                       GTK_WIDGET(cumulative_hbox), FALSE, FALSE, 0);
+
+    global->monitor->opt_cumulative =
+        gtk_check_button_new_with_mnemonic(_("Show _cumulative values"));
+    gtk_box_pack_start(GTK_BOX(cumulative_hbox), GTK_WIDGET(global->monitor->opt_cumulative),
+                       FALSE, FALSE, 0);
+
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(global->monitor->opt_cumulative),
+                                 global->monitor->options.show_cumulative);
+
+    /* Show values as bits */
+    bits_hbox = GTK_BOX(gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12));
+    gtk_box_pack_start(GTK_BOX(global->monitor->opt_vbox),
+                       GTK_WIDGET(bits_hbox), FALSE, FALSE, 0);
+
+    global->monitor->opt_as_bits =
+        gtk_check_button_new_with_mnemonic(_("Show values as _bits"));
+    gtk_box_pack_start(GTK_BOX(bits_hbox), GTK_WIDGET(global->monitor->opt_as_bits),
+                       FALSE, FALSE, 0);
+
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(global->monitor->opt_as_bits),
+                                 global->monitor->options.values_as_bits);
+
+    global->monitor->opt_short_units = gtk_check_button_new_with_label(_("Use short units"));
+    gtk_box_pack_start(GTK_BOX(global->monitor->opt_vbox),
+                       global->monitor->opt_short_units, FALSE, FALSE, 0);
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(global->monitor->opt_short_units),
+                                 global->monitor->options.use_short_units);
+    gtk_widget_set_tooltip_text(global->monitor->opt_short_units,
+        _("Use fixed-width compact panel values, such as 2.1K, 22K and 222K. "
+          "Tooltips retain full units and the configured precision."));
+
+    /* Panel layout */
+    frame = xfce_gtk_frame_box_new(_("Panel layout"), &frame_bin);
+    gtk_box_pack_start(global_vbox, frame, FALSE, FALSE, 0);
+
+    layout_vbox = GTK_BOX(gtk_box_new(GTK_ORIENTATION_VERTICAL, 6));
+    gtk_container_add(GTK_CONTAINER(frame_bin), GTK_WIDGET(layout_vbox));
+
+    hint_label = gtk_label_new(_("Click an element to edit it. Drag it to change the order in the panel."));
+    gtk_label_set_xalign(GTK_LABEL(hint_label), 0.0f);
+    gtk_label_set_line_wrap(GTK_LABEL(hint_label), TRUE);
+    gtk_label_set_max_width_chars(GTK_LABEL(hint_label), 50);
+    gtk_style_context_add_class(gtk_widget_get_style_context(hint_label), GTK_STYLE_CLASS_DIM_LABEL);
+    gtk_box_pack_start(layout_vbox, hint_label, FALSE, FALSE, 0);
+
+    global->monitor->opt_element_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_widget_set_halign(global->monitor->opt_element_box, GTK_ALIGN_START);
+    gtk_drag_dest_set(global->monitor->opt_element_box, GTK_DEST_DEFAULT_ALL,
+                      element_targets, G_N_ELEMENTS(element_targets), GDK_ACTION_MOVE);
+    gtk_box_pack_start(layout_vbox, global->monitor->opt_element_box, FALSE, FALSE, 0);
+
+    for (i = 0; i < N_ELEMENTS; i++)
+    {
+        element = global->monitor->options.order[i];
+        group_member = create_element_button(global, element, group_member,
+                                             element_symbols[element],
+                                             _(element_titles[element]));
+        gtk_box_pack_start(GTK_BOX(global->monitor->opt_element_box), group_member,
+                           FALSE, FALSE, 0);
+    }
+
+    gtk_box_pack_start(layout_vbox, gtk_separator_new(GTK_ORIENTATION_HORIZONTAL),
+                       FALSE, FALSE, 0);
+
+    global->monitor->opt_element_stack = gtk_stack_new();
+    gtk_box_pack_start(layout_vbox, global->monitor->opt_element_stack, FALSE, FALSE, 0);
+
+    /* Title page */
+    page = create_element_page(global, ELEMENT_TITLE, _("_Show title"));
+
+    text_hbox = GTK_BOX(gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12));
+    gtk_box_pack_start(page, GTK_WIDGET(text_hbox), FALSE, FALSE, 0);
+
+    text_label = gtk_label_new_with_mnemonic(_("_Text to display:"));
+    gtk_label_set_xalign(GTK_LABEL(text_label), 0.0f);
+    gtk_widget_set_valign(text_label, GTK_ALIGN_CENTER);
+    gtk_box_pack_start(text_hbox, text_label, FALSE, FALSE, 0);
+    gtk_size_group_add_widget(sg_parts, text_label);
+
+    global->monitor->opt_entry = gtk_entry_new();
+    gtk_entry_set_max_length(GTK_ENTRY(global->monitor->opt_entry),
+                             MAX_LENGTH);
+    gtk_entry_set_text(GTK_ENTRY(global->monitor->opt_entry),
+                       global->monitor->options.label_text);
+    gtk_label_set_mnemonic_widget(GTK_LABEL(text_label), global->monitor->opt_entry);
+    gtk_box_pack_start(text_hbox, global->monitor->opt_entry, FALSE, FALSE, 0);
+
+    /* Incoming and outgoing pages */
+    for (i = 0; i < SUM; i++)
+    {
+        page = create_element_page(global, i == IN ? ELEMENT_IN : ELEMENT_OUT, _("_Show values"));
+
+        global->monitor->opt_colorize[i] =
+            gtk_check_button_new_with_mnemonic(_("_Colorize values"));
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(global->monitor->opt_colorize[i]),
+                                     global->monitor->options.colorize_values);
+        gtk_box_pack_start(page, global->monitor->opt_colorize[i], FALSE, FALSE, 0);
+
+        color_hbox = GTK_BOX(gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12));
+        gtk_box_pack_start(page, GTK_WIDGET(color_hbox), FALSE, FALSE, 0);
+
+        color_label = gtk_label_new_with_mnemonic(_("Co_lor:"));
+        gtk_label_set_xalign(GTK_LABEL(color_label), 0.0f);
+        gtk_widget_set_valign(color_label, GTK_ALIGN_CENTER);
+        gtk_box_pack_start(color_hbox, color_label, FALSE, FALSE, 0);
+        gtk_size_group_add_widget(sg_parts, color_label);
+
+        global->monitor->opt_button[i] = gtk_color_button_new_with_rgba(&global->monitor->options.color[i]);
+        gtk_label_set_mnemonic_widget(GTK_LABEL(color_label), global->monitor->opt_button[i]);
+        gtk_widget_set_tooltip_text(global->monitor->opt_button[i],
+                                    _("Used for the bar and for the colorized value"));
+        gtk_box_pack_start(color_hbox, global->monitor->opt_button[i], FALSE, FALSE, 0);
+    }
+
+    /* Bars page */
+    page = create_element_page(global, ELEMENT_BARS, _("_Show bars"));
+
+    global->monitor->max_use_label =
+                gtk_check_button_new_with_mnemonic(_("_Automatic maximum"));
+    gtk_box_pack_start(page, GTK_WIDGET(global->monitor->max_use_label), FALSE, FALSE, 0);
+
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(global->monitor->max_use_label),
+                                 global->monitor->options.auto_max);
+
+    /* Input maximum */
+    for( i = 0; i < SUM; i++)
+    {
+        global->monitor->max_hbox[i] = GTK_BOX(gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12));
+        gtk_box_pack_start(page, GTK_WIDGET(global->monitor->max_hbox[i]), FALSE, FALSE, 0);
+
+        max_label[i] = gtk_label_new_with_mnemonic(_(maximum_text_label[i]));
+        gtk_label_set_xalign (GTK_LABEL (max_label[i]), 0.0f);
+        gtk_widget_set_valign(max_label[i], GTK_ALIGN_CENTER);
+        gtk_box_pack_start(GTK_BOX(global->monitor->max_hbox[i]), GTK_WIDGET(max_label[i]), FALSE, FALSE, 0);
+
+        global->monitor->max_entry[i] = gtk_entry_new();
+        gtk_label_set_mnemonic_widget(GTK_LABEL(max_label[i]),
+                                      global->monitor->max_entry[i]);
+        gtk_entry_set_max_length(GTK_ENTRY(global->monitor->max_entry[i]), MAX_LENGTH);
+
+        g_snprintf( buffer, BUFSIZ, "%.2f", global->monitor->options.max[i] / 1024.0 );
+        gtk_entry_set_text(GTK_ENTRY(global->monitor->max_entry[i]), buffer);
+
+        gtk_entry_set_width_chars(GTK_ENTRY(global->monitor->max_entry[i]), 7);
+
+        gtk_box_pack_start(GTK_BOX(global->monitor->max_hbox[i]), GTK_WIDGET(global->monitor->max_entry[i]),
+                       FALSE, FALSE, 0);
+
+        unit_label[i] = gtk_label_new(_("KiB/s"));
+        gtk_label_set_xalign (GTK_LABEL (unit_label[i]), 0.0f);
+        gtk_box_pack_start(GTK_BOX(global->monitor->max_hbox[i]), GTK_WIDGET(unit_label[i]), FALSE, FALSE, 0);
+
+        gtk_size_group_add_widget(sg_parts, max_label[i]);
+
+        gtk_widget_set_sensitive(GTK_WIDGET(global->monitor->max_hbox[i]),
+                                 !(global->monitor->options.auto_max) );
+
+        g_signal_connect(GTK_WIDGET(global->monitor->max_entry[i]), "activate",
+            G_CALLBACK(max_label_changed), global);
+    }
+
+    gtk_widget_show_all(GTK_WIDGET(global_vbox));
+
+    /* open with the title page */
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(global->monitor->opt_element_button[ELEMENT_TITLE]), TRUE);
+    gtk_stack_set_visible_child_name(GTK_STACK(global->monitor->opt_element_stack),
+                                     element_names[ELEMENT_TITLE]);
+    update_element_widgets(global);
+
+    g_object_unref(sg);
+    g_object_unref(sg_parts);
+
     g_signal_connect(GTK_WIDGET(global->monitor->max_use_label), "toggled",
             G_CALLBACK(max_label_toggled), global);
-    g_signal_connect(GTK_WIDGET(global->monitor->opt_colorize_values), "toggled",
-            G_CALLBACK(colorize_values_toggled), global);
+    for (i = 0; i < SUM; i++)
+        g_signal_connect(GTK_WIDGET(global->monitor->opt_colorize[i]), "toggled",
+                G_CALLBACK(colorize_values_toggled), global);
     g_signal_connect(GTK_WIDGET(global->monitor->opt_button[IN]), "color-set",
             G_CALLBACK(change_color_in), global);
     g_signal_connect(GTK_WIDGET(global->monitor->opt_button[OUT]), "color-set",
             G_CALLBACK(change_color_out), global);
-    g_signal_connect(GTK_WIDGET(global->monitor->opt_use_label), "toggled",
-            G_CALLBACK(label_toggled), global);
+    for (i = 0; i < N_ELEMENTS; i++)
+        g_signal_connect(GTK_WIDGET(global->monitor->opt_show[i]), "toggled",
+                G_CALLBACK(show_element_toggled), global);
     g_signal_connect(GTK_WIDGET(global->monitor->opt_entry), "activate",
             G_CALLBACK(label_changed), global);
-    g_signal_connect(GTK_WIDGET(global->monitor->opt_present_data_combobox), "changed",
-            G_CALLBACK(present_data_combobox_changed), global);
+    g_signal_connect(GTK_WIDGET(global->monitor->opt_element_box), "drag-data-received",
+            G_CALLBACK(element_drag_data_received), global);
     g_signal_connect(GTK_WIDGET(global->monitor->opt_cumulative), "toggled",
             G_CALLBACK(cumulative_toggled), global);
     g_signal_connect(GTK_WIDGET(global->monitor->opt_as_bits), "toggled",
