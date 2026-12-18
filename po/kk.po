@@ -74,7 +74,7 @@ msgstr "%s\nЖиынтық:\nКіріс: %s\nШығыс: %s\nБарлығы: %s"
 msgid ""
 "%s: Error in initializing:\n"
 "%s"
-msgstr "%s: Инициализациялау қатесі:\n%s"
+msgstr "%s: Іске қосу қатесі:\n%s"
 
 #: panel-plugin/netload.c:1197
 msgid "Display the current load of a network interface in the panel"
@@ -82,11 +82,11 @@ msgstr "Панельде желілік интерфейстің ағымдағ�
 
 #: panel-plugin/netload.c:1275
 msgid "Bar color (i_ncoming):"
-msgstr "Баған түсі (_кіріс):"
+msgstr "Жолақ түсі (кі_ріс):"
 
 #: panel-plugin/netload.c:1276
 msgid "Bar color (_outgoing):"
-msgstr "Баған түсі (_шығыс):"
+msgstr "Жолақ түсі (_шығыс):"
 
 #: panel-plugin/netload.c:1279
 msgid "Maximum (inco_ming):"
@@ -98,7 +98,7 @@ msgstr "Максимум (ш_ығыс):"
 
 #: panel-plugin/netload.c:1288 panel-plugin/netload.desktop.in:5
 msgid "Network Monitor"
-msgstr "Желілік бақылаушы"
+msgstr "Желі мониторы"
 
 #: panel-plugin/netload.c:1290
 msgid "_Close"
@@ -152,7 +152,7 @@ msgstr "КиБ/с"
 
 #: panel-plugin/netload.c:1507
 msgid "_Present data as:"
-msgstr "Деректерді қалай ұсы_ну:"
+msgstr "Деректерді көр_сету тәсілі:"
 
 #: panel-plugin/netload.c:1517
 msgid "Bars"
@@ -164,15 +164,15 @@ msgstr "Мәндер"
 
 #: panel-plugin/netload.c:1519
 msgid "Bars and values"
-msgstr "Бағандар мен мәндер"
+msgstr "Жолақтар мен мәндер"
 
 #: panel-plugin/netload.c:1562
 msgid "_Colorize values"
-msgstr "Мәндерді _түрлендіру"
+msgstr "Мәндерді _түспен ерекшелеу"
 
 #: panel-plugin/netload.c:1585
 msgid "_Digits number:"
-msgstr "Сан_дар саны:"
+msgstr "Циф_рлар саны:"
 
 #: panel-plugin/netload.desktop.in:6
 msgid "Show network traffic"
