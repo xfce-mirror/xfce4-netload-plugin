@@ -1,3 +1,46 @@
+1.5.1 (2026-12-23)
+=====
+- Rename po/POTFILES.in to po/POTFILES
+- gobject-linter: Fix strcmp_explicit_comparison
+- Use xfce_panel_gtk_show_about_dialog if available
+- Short units support using a fixed four-character slot and monospace 
+text
+- netload: Add "auto" device mode following the default route
+- Fix a few leaks with gdk_rgba_to_string
+- Fix typo in error message
+- scan-build: Fix unix.Stream
+- cppcheck: Fix uninitvar
+- cppcheck: Fix unreadVariable
+- cppcheck: Fix unusedVariable
+- cppcheck: Fix constParameter
+- gobject-linter: Fix missing_autoptr_cleanup
+- gobject-linter: Fix use_clear_functions
+- gobject-linter: Fix unnecessary_null_check
+- gobject-linter: Fix use_g_strlcpy
+- gobject-linter: Fix missing_implementation
+- gobject-linter: Fix strcmp_explicit_comparison
+- build: Bump min required versions
+- I18n: Update po/LINGUAS list
+- I18n: Update po/LINGUAS list
+- Create config file if it doesn't exist
+- build: Fix typo in optimization level
+- Allow for admins to deploy a system-wide rc file
+- Put cumulative values below per-second values when they are shown
+- Fix 0 speed for high multi gigabit speeds
+- Stop using xfce_panel_plugin_(block|unblock)_menu
+- Remove autotools build
+- Track Cumulative Data Received and Sent
+- Translation Updates:
+  Albanian, Arabic, Basque, Belarusian, Bulgarian, Catalan, Chinese
+  (China), Chinese (Taiwan), Croatian, Czech, Danish, Dutch, Eastern
+  Armenian, English (Australia), English (Canada), English (United
+  Kingdom), Estonian, Finnish, French, Galician, Georgian, German,
+  Greek, Hebrew, Hungarian, Icelandic, Indonesian, Interlingue,
+  Italian, Japanese, Kazakh, Korean, Lao, Latvian, Lithuanian, Malay,
+  Norwegian Bokmål, Occitan (post 1500), Polish, Portuguese, Portuguese
+  (Brazil), Romanian, Russian, Serbian, Slovak, Slovenian, Spanish,
+  Swedish, Thai, Turkish, Ukrainian, Uyghur, Vietnamese
+
 1.5.0 (2025-05-20)
 =====
 Meson has been added as a build system in this release, and the
