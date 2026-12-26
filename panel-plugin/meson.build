@@ -30,6 +30,7 @@ plugin_lib = shared_module(
     libxfce4ui,
     libxfce4util,
     network_deps,
+    libm,
   ],
   install: true,
   install_dir: get_option('prefix') / get_option('libdir') / plugin_install_subdir,
@@ -62,6 +63,7 @@ if get_option('tests')
     dependencies: [
       glib,
       libxfce4util,
+      libm,
     ],
     install: false,
   )

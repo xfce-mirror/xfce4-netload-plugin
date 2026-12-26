@@ -27,6 +27,8 @@ gtk = dependency('gtk+-3.0', version: dependency_versions['gtk'])
 libxfce4panel = dependency('libxfce4panel-2.0', version: dependency_versions['xfce4'])
 libxfce4ui = dependency('libxfce4ui-2', version: dependency_versions['xfce4'])
 libxfce4util = dependency('libxfce4util-1.0', version: dependency_versions['xfce4'])
+# only required on FreeBSD at the time of adding it, but no big deal to require this unconditionally
+libm = cc.find_library('m', required: true)
 
 # These provide kstat_open, inet_ntop in Solaris and Illumos distros.
 network_deps = []
