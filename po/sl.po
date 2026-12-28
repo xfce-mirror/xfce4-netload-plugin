@@ -141,7 +141,7 @@ msgstr "Uporabi kratek zapis enot"
 msgid ""
 "Use fixed-width compact panel values, such as 2.1K, 22K and 222K. Tooltips "
 "retain full units and the configured precision."
-msgstr "Uporabi vrednosti s fiksno širino, kot so 2.1K, 22K in 222K. Orodni namigi ohranijo cele enote in nastavljeno natančnost."
+msgstr "Uporabi vrednosti s stalno širino, kot so 2.1K, 22K in 222K. Orodni namigi ohranijo cele enote in nastavljeno natančnost."
 
 #: panel-plugin/netload.c:1446
 msgid "_Automatic maximum"
