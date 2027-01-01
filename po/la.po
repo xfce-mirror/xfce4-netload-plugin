@@ -1,0 +1,258 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR Xfce
+# This file is distributed under the same license as the xfce-panel-plugins.xfce4-netload-plugin package.
+# 
+# Translators:
+msgid ""
+msgstr ""
+"Project-Id-Version: Xfce Panel Plugins\n"
+"Report-Msgid-Bugs-To: https://gitlab.xfce.org/\n"
+"POT-Creation-Date: 2026-10-24 13:02+0200\n"
+"PO-Revision-Date: 2013-07-03 19:08+0000\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: Latin (http://app.transifex.com/xfce/xfce-panel-plugins/language/la/)\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: la\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#. Defaults
+#: panel-plugin/netload.c:42
+msgid "Net"
+msgstr "Rēte"
+
+#: panel-plugin/netload.c:61
+msgid "Xfce4-Netload-Plugin"
+msgstr "Xfce4-Netload-Plugin"
+
+#: panel-plugin/netload.c:64
+msgid "Unknown error."
+msgstr "Error ignōtus."
+
+#: panel-plugin/netload.c:65
+msgid "Linux proc device '/proc/net/dev' not found."
+msgstr "Plica proc in Linux '/proc/net/dev' nōn inventa est."
+
+#: panel-plugin/netload.c:66
+msgid "Interface was not found."
+msgstr "Interfaciēs nōn inventa est."
+
+#: panel-plugin/netload.c:275
+#, c-format
+msgid "<< %s >> (Interface down)"
+msgstr "<< %s >> (Interfaciēs ināctīva)"
+
+#: panel-plugin/netload.c:396
+#, c-format
+msgid ""
+"<< %s >> (%s)\n"
+"Average of last %d measures\n"
+"with an interval of %.2fs:\n"
+"Incoming: %s\n"
+"Outgoing: %s\n"
+"Total: %s"
+msgstr "<< %s >> (%s)\nValor medius ex ultimīs %d mēnsūrīs\nintervāllō %.2fs:\nAccepta: %s\nMissa: %s\nSumma: %s"
+
+#: panel-plugin/netload.c:399
+msgid "no IP address"
+msgstr "nūlla īnscrīptiō IP"
+
+#: panel-plugin/netload.c:405
+#, c-format
+msgid ""
+"%s\n"
+"Cumulative:\n"
+"Incoming: %s\n"
+"Outgoing: %s\n"
+"Total: %s"
+msgstr "%s\nSummae adhūc:\nAccepta: %s\nMissa: %s\nSumma: %s"
+
+#: panel-plugin/netload.c:823
+#, c-format
+msgid ""
+"%s: Error in initializing:\n"
+"%s"
+msgstr "%s: Error in initiātiōne:\n%s"
+
+#: panel-plugin/netload.c:1197
+msgid "Display the current load of a network interface in the panel"
+msgstr "Ostende in tabulā onus praesēns interfaciēī rētis."
+
+#: panel-plugin/netload.c:1275
+msgid "Bar color (i_ncoming):"
+msgstr "Color virgae (_accepta):"
+
+#: panel-plugin/netload.c:1276
+msgid "Bar color (_outgoing):"
+msgstr "Color virgae (_missa):"
+
+#: panel-plugin/netload.c:1279
+msgid "Maximum (inco_ming):"
+msgstr "Maximum (acc_epta):"
+
+#: panel-plugin/netload.c:1280
+msgid "Maximum (o_utgoing):"
+msgstr "Maximum (mi_ssa):"
+
+#: panel-plugin/netload.c:1288 panel-plugin/netload.desktop.in:5
+msgid "Network Monitor"
+msgstr "Īnspectiō rētis"
+
+#: panel-plugin/netload.c:1290
+msgid "_Close"
+msgstr "_Claude"
+
+#: panel-plugin/netload.c:1291
+msgid "_Help"
+msgstr "Au_xilium"
+
+#: panel-plugin/netload.c:1317
+msgid "_Text to display:"
+msgstr "Ostende _textum:"
+
+#: panel-plugin/netload.c:1348
+msgid "Network _device:"
+msgstr "Inte_rfaciēs rētis:"
+
+#: panel-plugin/netload.c:1379
+msgid "Update _interval:"
+msgstr "_Intervāllum renovātiōnis:"
+
+#: panel-plugin/netload.c:1393
+msgid "s"
+msgstr "s"
+
+#: panel-plugin/netload.c:1408
+msgid "Show _cumulative values"
+msgstr "Ostende summās ad_hūc"
+
+#: panel-plugin/netload.c:1423
+msgid "Show values as _bits"
+msgstr "Ostende valōrēs in _bit"
+
+#: panel-plugin/netload.c:1431
+msgid "Use short units"
+msgstr "Ūtere ūnitātibus abbreviātīs"
+
+#: panel-plugin/netload.c:1437
+msgid ""
+"Use fixed-width compact panel values, such as 2.1K, 22K and 222K. Tooltips "
+"retain full units and the configured precision."
+msgstr "Ūtere in tabulā valōribus compactīs lātitūdinis fīxae, velut 2.1K, 22K et 222K. Suggestūs ūnitātēs plēnās et praecīsiōnem cōnstitūtam servant."
+
+#: panel-plugin/netload.c:1446
+msgid "_Automatic maximum"
+msgstr "Maximum a_utomāticum"
+
+#: panel-plugin/netload.c:1481
+msgid "KiB/s"
+msgstr "KiB/s"
+
+#: panel-plugin/netload.c:1507
+msgid "_Present data as:"
+msgstr "Fōrma _datōrum:"
+
+#: panel-plugin/netload.c:1517
+msgid "Bars"
+msgstr "Virgae"
+
+#: panel-plugin/netload.c:1518
+msgid "Values"
+msgstr "Valōrēs"
+
+#: panel-plugin/netload.c:1519
+msgid "Bars and values"
+msgstr "Virgae et valōrēs"
+
+#: panel-plugin/netload.c:1562
+msgid "_Colorize values"
+msgstr "Colōrā _valōrēs"
+
+#: panel-plugin/netload.c:1585
+msgid "_Digits number:"
+msgstr "_Numerus cifrārum:"
+
+#: panel-plugin/netload.desktop.in:6
+msgid "Show network traffic"
+msgstr "Ostende cursum datōrum per rēte"
+
+#: panel-plugin/utils.c:78
+msgid "B"
+msgstr "B"
+
+#: panel-plugin/utils.c:78
+msgid "KiB"
+msgstr "KiB"
+
+#: panel-plugin/utils.c:78
+msgid "MiB"
+msgstr "MiB"
+
+#: panel-plugin/utils.c:78
+msgid "GiB"
+msgstr "GiB"
+
+#: panel-plugin/utils.c:78
+msgid "TiB"
+msgstr "TiB"
+
+#: panel-plugin/utils.c:79
+msgid "b"
+msgstr "b"
+
+#: panel-plugin/utils.c:79
+msgid "Kb"
+msgstr "Kb"
+
+#: panel-plugin/utils.c:79
+msgid "Mb"
+msgstr "Mb"
+
+#: panel-plugin/utils.c:79
+msgid "Gb"
+msgstr "Gb"
+
+#: panel-plugin/utils.c:79
+msgid "Tb"
+msgstr "Tb"
+
+#: panel-plugin/utils.c:80
+msgid "Bps"
+msgstr "Bps"
+
+#: panel-plugin/utils.c:80
+msgid "KiBps"
+msgstr "KiBps"
+
+#: panel-plugin/utils.c:80
+msgid "MiBps"
+msgstr "MiBps"
+
+#: panel-plugin/utils.c:80
+msgid "GiBps"
+msgstr "GiBps"
+
+#: panel-plugin/utils.c:80
+msgid "TiBps"
+msgstr "TiBps"
+
+#: panel-plugin/utils.c:81
+msgid "bps"
+msgstr "bps"
+
+#: panel-plugin/utils.c:81
+msgid "Kbps"
+msgstr "Kbps"
+
+#: panel-plugin/utils.c:81
+msgid "Mbps"
+msgstr "Mbps"
+
+#: panel-plugin/utils.c:81
+msgid "Gbps"
+msgstr "Gbps"
+
+#: panel-plugin/utils.c:81
+msgid "Tbps"
+msgstr "Tbps"
